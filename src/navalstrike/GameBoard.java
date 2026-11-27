@@ -3,7 +3,6 @@ package navalstrike;
 
 import java.awt.*;
 
-
 public class GameBoard extends Panel {
 
     private final int SIZE = 10;
@@ -139,5 +138,35 @@ public class GameBoard extends Panel {
 
             cells[row][col].setBackground(color);
         }
+    }
+
+    // Reset the complete board for a new game
+    public void resetBoard() {
+
+        for (int row = 0; row < SIZE; row++) {
+
+            for (int col = 0; col < SIZE; col++) {
+
+                // Remove all ships
+                ships[row][col] = false;
+
+                // Clear previous attacks
+                attacked[row][col] = false;
+
+                // Reset cell text
+                cells[row][col].setLabel("~");
+
+                // Restore original cell color
+                cells[row][col].setBackground(
+                        new Color(30, 100, 150));
+
+                cells[row][col].setForeground(Color.WHITE);
+
+                // Enable cell
+                cells[row][col].setEnabled(true);
+            }
+        }
+
+        repaint();
     }
 }

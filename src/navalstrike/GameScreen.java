@@ -3,6 +3,7 @@ package navalstrike;
 
 import java.awt.*;
 import java.awt.event.*;
+import java.io.IOException;
 
 public class GameScreen extends Frame {
 
@@ -11,6 +12,8 @@ public class GameScreen extends Frame {
 
     private Choice shipChoice;
     private Choice directionChoice;
+    private Canvas placeButton;
+    private Dialog gameOverDialog;
 
     private TextField rowField;
     private TextField colField;
@@ -30,6 +33,8 @@ public class GameScreen extends Frame {
     private boolean opponentReady = false;
     private boolean gameStarted = false;
     private boolean myTurn = false;
+    private boolean gameOver = false;
+    private boolean rematchRequested = false;
     private int myShipHits = 0;
 
     private boolean[][] firedShots = new boolean[10][10];
@@ -184,7 +189,7 @@ public class GameScreen extends Frame {
         colField.setForeground(Color.BLACK);
         controls.add(colField);
         // place ship button
-        Canvas placeButton = new Canvas() {
+        placeButton = new Canvas() {
 
             {
                 setPreferredSize(new Dimension(100, 35));
@@ -258,9 +263,20 @@ public class GameScreen extends Frame {
                     EventQueue.invokeLater(() -> {
 
                         String[] parts = message.split("\\|");
+                        // Rematch messages
+                        if (message.equals("REMATCH_WAIT")) {
+                            statusLabel.setText("Waiting for opponent to accept rematch...");
+                        }
 
+                        else if (message.equals("REMATCH_OPPONENT_REQUEST")) {
+                            statusLabel.setText("Opponent wants a rematch! Click REMATCH.");
+                        }
+
+                        else if (message.equals("REMATCH_START")) {
+                            resetForRematch();
+                        }
                         // Opponent is ready
-                        if (message.equals("READY")) {
+                        else if (message.equals("READY")) {
 
                             opponentReady = true;
 
@@ -316,11 +332,7 @@ public class GameScreen extends Frame {
                                 if (myShipHits == 17) {
 
                                     gameClient.sendMessage("GAME_OVER|WIN");
-
-                                    gameStarted = false;
-                                    myTurn = false;
-
-                                    statusLabel.setText("Game Over! You Lost!");
+                                    showGameOverDialog(false);
 
                                 } else {
 
@@ -386,11 +398,7 @@ public class GameScreen extends Frame {
                         }
                         // Winner receives GAME_OVER message
                         else if (message.equals("GAME_OVER|WIN")) {
-
-                            gameStarted = false;
-                            myTurn = false;
-
-                            statusLabel.setText("CONGRATULATIONS! YOU WON!");
+                            showGameOverDialog(true);
                         }
 
                     });
@@ -428,7 +436,7 @@ public class GameScreen extends Frame {
     // Handle attack on enemy board
     private void attackCell(int row, int col) {
 
-        if (!gameStarted) {
+        if (gameOver || !gameStarted) {
             statusLabel.setText("Game has not started yet!");
             return;
         }
@@ -468,7 +476,7 @@ public class GameScreen extends Frame {
 
         int index = shipChoice.getSelectedIndex();
 
-        if (index < 0 || localReady) {
+        if (index < 0 || gameOver || localReady) {
             return;
         }
 
@@ -538,6 +546,128 @@ public class GameScreen extends Frame {
         }
 
         return true;
+    }
+
+    private void showGameOverDialog(boolean won) {
+
+        if (gameOverDialog != null && gameOverDialog.isShowing()) {
+            return;
+        }
+
+        gameOver = true;
+        gameStarted = false;
+        myTurn = false;
+
+        gameOverDialog = new Dialog(this, "Game Over", true);
+        gameOverDialog.setSize(350, 230);
+        gameOverDialog.setLayout(new BorderLayout(10, 10));
+        gameOverDialog.setLocationRelativeTo(this);
+
+        Label result = new Label(
+                won ? "CONGRATULATIONS! YOU WON!" : "YOU LOST! BETTER LUCK NEXT TIME!",
+                Label.CENTER);
+
+        result.setFont(new Font("Arial", Font.BOLD, 16));
+        result.setForeground(won ? new Color(0, 130, 0) : Color.RED);
+
+        gameOverDialog.add(result, BorderLayout.NORTH);
+
+        Panel buttons = new Panel(new GridLayout(3, 1, 8, 8));
+
+        Button rematchButton = new Button("REMATCH");
+        Button menuButton = new Button("MAIN MENU");
+        Button exitButton = new Button("EXIT");
+
+        buttons.add(rematchButton);
+        buttons.add(menuButton);
+        buttons.add(exitButton);
+
+        gameOverDialog.add(buttons, BorderLayout.CENTER);
+
+        rematchButton.addActionListener(e -> {
+            if (!rematchRequested) {
+                rematchRequested = true;
+                try {
+                    gameClient.sendMessage("REMATCH_REQUEST");
+                } catch (IOException ex) {
+                    statusLabel.setText("Rematch request failed!");
+                    ex.printStackTrace();
+                }
+                rematchButton.setEnabled(false);
+                statusLabel.setText("Rematch requested. Waiting for opponent...");
+            }
+        });
+
+        menuButton.addActionListener(e -> {
+            gameClient.closeConnection();
+            gameOverDialog.dispose();
+            dispose();
+            new MainMenu();
+        });
+
+        exitButton.addActionListener(e -> {
+            gameClient.closeConnection();
+            gameOverDialog.dispose();
+            dispose();
+            System.exit(0);
+        });
+
+        gameOverDialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                gameOverDialog.dispose();
+            }
+        });
+
+        gameOverDialog.setVisible(true);
+    }
+
+    private void resetForRematch() {
+
+        if (gameOverDialog != null) {
+            gameOverDialog.dispose();
+            gameOverDialog = null;
+        }
+
+        myBoard.resetBoard();
+        enemyBoard.resetBoard();
+
+        myScore = 0;
+        opponentScore = 0;
+        myShipHits = 0;
+
+        for (int i = 0; i < 5; i++) {
+            placedShips[i] = false;
+        }
+        shipChoice.select(0);
+        directionChoice.select(0);
+
+        rowField.setText("0");
+        colField.setText("0");
+
+        for (int i = 0; i < 10; i++) {
+            for (int j = 0; j < 10; j++) {
+                firedShots[i][j] = false;
+            }
+        }
+
+        localReady = false;
+        opponentReady = false;
+        gameStarted = false;
+        myTurn = false;
+        gameOver = false;
+
+        rematchRequested = false;
+
+        shipChoice.setEnabled(true);
+        directionChoice.setEnabled(true);
+        rowField.setEnabled(true);
+        colField.setEnabled(true);
+        placeButton.setEnabled(true);
+
+        updateScoreDisplay();
+
+        statusLabel.setText("REMATCH! Place your ships again.");
     }
 
     // Update score display

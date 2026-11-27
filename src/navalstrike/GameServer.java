@@ -17,6 +17,9 @@ public class GameServer implements Runnable {
 
     private String[] playerNames = new String[2];
 
+    // Rematch requests of both players
+    private boolean[] rematchRequests = new boolean[2];
+
     public void startServer() throws IOException {
 
         serverSocket = new ServerSocket(PORT);
@@ -78,7 +81,7 @@ public class GameServer implements Runnable {
         }
     }
 
-    // Receive message and forward to opponent
+    // Receive messages from players
     private void handleMessages(int playerIndex) {
 
         int opponentIndex = 1 - playerIndex;
@@ -92,17 +95,70 @@ public class GameServer implements Runnable {
                 System.out.println(
                         playerNames[playerIndex] + ": " + message);
 
-                synchronized (output[opponentIndex]) {
+                // Handle rematch request separately
+                if (message.equals("REMATCH_REQUEST")) {
 
-                    output[opponentIndex].writeUTF(message);
-                    output[opponentIndex].flush();
+                    handleRematch(playerIndex);
+                    continue;
                 }
+
+                // Forward normal game messages
+                sendMessage(opponentIndex, message);
             }
 
         } catch (IOException e) {
 
             System.out.println(
                     playerNames[playerIndex] + " disconnected.");
+        }
+    }
+
+    // Coordinate rematch between both players
+    private synchronized void handleRematch(int playerIndex) {
+
+        int opponentIndex = 1 - playerIndex;
+
+        try {
+
+            rematchRequests[playerIndex] = true;
+
+            // Both players agreed
+            if (rematchRequests[0] && rematchRequests[1]) {
+
+                rematchRequests[0] = false;
+                rematchRequests[1] = false;
+
+                sendMessage(0, "REMATCH_START");
+                sendMessage(1, "REMATCH_START");
+
+                System.out.println("Rematch started!");
+
+            } else {
+
+                // Inform requesting player
+                sendMessage(playerIndex, "REMATCH_WAIT");
+
+                // Inform opponent
+                sendMessage(opponentIndex, "REMATCH_OPPONENT_REQUEST");
+
+                System.out.println(
+                        playerNames[playerIndex] + " requested a rematch.");
+            }
+
+        } catch (IOException e) {
+
+            System.out.println("Rematch error: " + e.getMessage());
+        }
+    }
+
+    // Safely send message to a player
+    private void sendMessage(int playerIndex, String message)
+            throws IOException {
+
+        synchronized (output[playerIndex]) {
+
+            output[playerIndex].writeUTF(message);
+            output[playerIndex].flush();
         }
     }
 
