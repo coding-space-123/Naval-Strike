@@ -24,9 +24,8 @@ jobs:
 
       - name: Copy resources
         run: |
-          mkdir out/resources
-          copy resources/logo.png out/resources/logo.png
-        shell: cmd
+          New-Item -ItemType Directory -Force -Path "out/resources"
+          Copy-Item "resources/logo.png" "out/resources/logo.png"
 
       - name: Create JAR
         run: jar --create --file NavalStrike.jar --main-class navalstrike.Main -C out .
